@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YouTube → Spotify</title>
+<style>
+  :root {
+    --bg: #f6f6f4; --card: #fff; --ink: #1d1d1b; --muted: #6b6b66; --line: #e4e4df;
+    --accent: #1db954; --accent-ink: #fff; --warn: #b7791f; --warn-bg: #fdf6e7;
+    --bad: #c53030; --bad-bg: #fdecec; --ok-bg: #e9f8ef; --radius: 10px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #121212; --card: #1c1c1c; --ink: #eee; --muted: #9a9a95; --line: #2e2e2e;
+      --warn: #f0b456; --warn-bg: #2d2516; --bad: #f47c7c; --bad-bg: #321b1b; --ok-bg: #16291e; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.55 -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 28px 20px 80px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 22px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 18px 20px; margin-bottom: 16px; }
+  .card h2 { font-size: 16px; margin: 0 0 12px; display: flex; align-items: center; gap: 8px; }
+  .step { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%;
+    background: var(--ink); color: var(--card); font-size: 12px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+  input[type=text], input[type=password], input[type=number], select {
+    width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
+    background: var(--bg); color: var(--ink); font: inherit; }
+  .row { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+  .row > .grow { flex: 1; min-width: 220px; }
+  button { font: inherit; border-radius: 8px; padding: 8px 14px; cursor: pointer;
+    border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  button.link { border: 0; background: none; padding: 0; color: var(--muted); text-decoration: underline; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 99px; font-size: 12px; font-weight: 600; }
+  .pill.ok { background: var(--ok-bg); color: var(--accent); }
+  .pill.warn { background: var(--warn-bg); color: var(--warn); }
+  .pill.bad { background: var(--bad-bg); color: var(--bad); }
+  .msg { margin-top: 10px; font-size: 14px; }
+  .msg.error { color: var(--bad); }
+  .msg.good { color: var(--accent); }
+  code { background: var(--bg); padding: 2px 6px; border-radius: 5px; font-size: 13px; }
+  .hint { font-size: 13px; color: var(--muted); }
+  .bar { height: 6px; background: var(--line); border-radius: 99px; overflow: hidden; margin-top: 12px; }
+  .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+  .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .toolbar .spacer { flex: 1; }
+  .seg button { border-radius: 0; margin-left: -1px; }
+  .seg button:first-child { border-radius: 8px 0 0 8px; }
+  .seg button:last-child { border-radius: 0 8px 8px 0; }
+  .seg button.on { background: var(--ink); color: var(--card); border-color: var(--ink); }
+  table { width: 100%; border-collapse: collapse; }
+  td { border-top: 1px solid var(--line); padding: 10px 6px; vertical-align: top; }
+  td.num { color: var(--muted); width: 28px; font-variant-numeric: tabular-nums; }
+  td.chk { width: 26px; }
+  .yt a { color: inherit; text-decoration: none; }
+  .yt a:hover { text-decoration: underline; }
+  .yt .ch { font-size: 12px; color: var(--muted); }
+  .match { width: 46%; }
+  .pick { display: flex; gap: 8px; align-items: center; }
+  .pick img { width: 36px; height: 36px; border-radius: 4px; object-fit: cover; flex: none; background: var(--line); }
+  .pick select { flex: 1; min-width: 0; }
+  .search { margin-top: 8px; display: none; }
+  .search.open { display: block; }
+  .results { margin-top: 6px; max-height: 220px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+  .results div { padding: 6px 10px; cursor: pointer; font-size: 14px; }
+  .results div:hover { background: var(--bg); }
+  tr.off td:not(.chk) { opacity: .45; }
+  .radio { display: flex; gap: 18px; margin: 4px 0 6px; }
+  .radio label { display: flex; gap: 6px; align-items: center; color: var(--ink); font-size: 15px; margin: 0; }
+  .hidden { display: none !important; }
+  a.out { color: var(--accent); font-weight: 600; word-break: break-all; }
+  @media (max-width: 720px) {
+    #rows tr { display: grid; grid-template-columns: 26px 28px 1fr; border-top: 1px solid var(--line); }
+    #rows tr.hidden { display: none; }
+    #rows td { border-top: 0; }
+    #rows td.match { grid-column: 3; width: auto; padding-top: 0; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>YouTube → Spotify</h1>
+  <p class="sub">把 YouTube 播放清單轉成 Spotify 播放清單。所有資料只存在這台電腦。</p>
+
+  <!-- 1. 設定 -->
+  <section class="card" id="settings">
+    <h2><span class="step">1</span> Spotify 設定 <span id="keyState"></span></h2>
+    <div id="keyForm">
+      <p class="hint" style="margin:0">
+        到 <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">Spotify Developer Dashboard</a>
+        建立 app（開 app 的帳號需要 Premium），Redirect URI 請填
+        <code id="redirectUri">http://127.0.0.1:8888/callback</code>
+        <button class="link" id="copyUri" type="button">複製</button>，API 勾選 Web API。
+      </p>
+      <div class="row">
+        <div class="grow"><label for="cid">Client ID</label><input type="text" id="cid" autocomplete="off" spellcheck="false"></div>
+        <div class="grow"><label for="secret">Client Secret</label><input type="password" id="secret" autocomplete="off" spellcheck="false"></div>
+        <div><button class="primary" id="saveKeys" type="button">儲存並驗證</button></div>
+      </div>
+      <div class="msg" id="keyMsg"></div>
+    </div>
+    <div id="loginBox" class="hidden" style="margin-top:14px; padding-top:14px; border-top:1px solid var(--line)">
+      <div class="row" style="align-items:center">
+        <div class="grow" id="loginText"></div>
+        <a href="/login" id="loginBtn"><button class="primary" type="button">登入 Spotify</button></a>
+        <button id="logoutBtn" class="hidden" type="button">登出</button>
+        <button id="editKeys" class="link hidden" type="button">修改金鑰</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. YouTube -->
+  <section class="card">
+    <h2><span class="step">2</span> 貼上 YouTube 播放清單</h2>
+    <div class="row">
+      <div class="grow"><label for="ytUrl">播放清單網址</label>
+        <input type="text" id="ytUrl" placeholder="https://www.youtube.com/playlist?list=..." spellcheck="false"></div>
+      <div style="width:120px"><label for="limit">只取前幾首</label><input type="number" id="limit" min="1" placeholder="全部"></div>
+      <div><button class="primary" id="startBtn" type="button">開始配對</button></div>
+    </div>
+    <p class="hint" id="mixHint" style="display:none">這是 YouTube 自動產生的合輯（Mix），清單會無限延伸，沒填數量時預設取前 50 首。</p>
+    <div id="progress" class="hidden">
+      <div class="bar"><div id="barFill"></div></div>
+      <div class="hint" id="progressText" style="margin-top:6px"></div>
+    </div>
+    <div class="msg error" id="jobMsg"></div>
+  </section>
+
+  <!-- 3. 結果 -->
+  <section class="card hidden" id="resultsCard">
+    <h2><span class="step">3</span> 確認配對 <span class="hint" id="resultTitle"></span></h2>
+    <div class="toolbar">
+      <div class="seg" id="filters">
+        <button class="on" data-f="all" type="button">全部 <span></span></button><button data-f="warn" type="button">需確認 <span></span></button><button data-f="bad" type="button">找不到 <span></span></button>
+      </div>
+      <div class="spacer"></div>
+      <span class="hint" id="selCount"></span>
+    </div>
+    <table><tbody id="rows"></tbody></table>
+  </section>
+
+  <!-- 4. 發佈 -->
+  <section class="card hidden" id="publishCard">
+    <h2><span class="step">4</span> 寫入 Spotify</h2>
+    <div class="radio">
+      <label><input type="radio" name="mode" value="create" checked> 建立新清單</label>
+      <label><input type="radio" name="mode" value="update"> 更新現有清單（整份覆蓋）</label>
+    </div>
+    <div id="createBox" class="row">
+      <div class="grow"><label for="plName">清單名稱</label><input type="text" id="plName"></div>
+      <div><label style="display:flex;gap:6px;align-items:center;margin-bottom:10px;color:var(--ink)"><input type="checkbox" id="plPublic"> 公開</label></div>
+    </div>
+    <div id="updateBox" class="hidden">
+      <label for="plSelect">選擇你的清單</label>
+      <select id="plSelect"><option value="">載入中…</option></select>
+      <label for="plUrl">或貼上 Spotify 清單網址</label>
+      <input type="text" id="plUrl" placeholder="https://open.spotify.com/playlist/..." spellcheck="false">
+    </div>
+    <div style="margin-top:14px" class="row">
+      <button class="primary" id="publishBtn" type="button">寫入 Spotify</button>
+      <span class="hint" id="publishNeedLogin"></span>
+    </div>
+    <div class="msg" id="publishMsg"></div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let status = {}, job = null, rows = [], filter = "all", pollTimer = null, playlistsLoaded = false;
+
+async function api(path, body) {
+  const opt = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+  const r = await fetch(path, opt);
+  let data = {};
+  try { data = await r.json(); } catch (_) {}
+  if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+  return data;
+}
+function setMsg(el, text, kind) { el.textContent = text || ""; el.className = "msg" + (kind ? " " + kind : ""); }
+function el(tag, props = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === "class") n.className = v; else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else if (v !== undefined && v !== null) n[k] = v;
+  }
+  for (const k of kids) if (k !== null && k !== undefined) n.append(k);
+  return n;
+}
+
+// ---------------- 1. 設定與登入
+async function refreshStatus() {
+  status = await api("/api/status");
+  $("redirectUri").textContent = status.redirect_uri;
+  $("cid").value = status.client_id || $("cid").value;
+  $("secret").placeholder = status.has_keys ? "已儲存（留空則不變）" : "";
+  const ks = $("keyState");
+  ks.innerHTML = "";
+  ks.append(status.has_keys ? el("span", { class: "pill ok", textContent: "金鑰已設定" }) : el("span", { class: "pill warn", textContent: "尚未設定" }));
+  $("keyForm").classList.toggle("hidden", status.has_keys && !$("keyForm").dataset.editing);
+  $("loginBox").classList.toggle("hidden", !status.has_keys);
+  $("editKeys").classList.toggle("hidden", !status.has_keys || !$("keyForm").classList.contains("hidden"));
+  $("loginText").textContent = status.logged_in ? `已登入 Spotify：${status.user}` : "尚未登入 Spotify（寫入清單時需要）";
+  $("loginBtn").classList.toggle("hidden", status.logged_in);
+  $("logoutBtn").classList.toggle("hidden", !status.logged_in);
+  $("publishNeedLogin").textContent = status.logged_in ? "" : "請先在步驟 1 登入 Spotify";
+  $("publishBtn").disabled = !status.logged_in;
+}
+$("saveKeys").onclick = async () => {
+  const btn = $("saveKeys"); btn.disabled = true; setMsg($("keyMsg"), "驗證中…");
+  try {
+    await api("/api/settings", { client_id: $("cid").value.trim(), client_secret: $("secret").value.trim() });
+    $("secret").value = ""; delete $("keyForm").dataset.editing;
+    setMsg($("keyMsg"), "金鑰有效，已儲存。", "good");
+    await refreshStatus();
+  } catch (e) { setMsg($("keyMsg"), e.message, "error"); }
+  btn.disabled = false;
+};
+$("editKeys").onclick = () => { $("keyForm").dataset.editing = "1"; refreshStatus(); };
+$("logoutBtn").onclick = async () => { await api("/api/logout", {}); playlistsLoaded = false; refreshStatus(); };
+$("copyUri").onclick = () => navigator.clipboard.writeText($("redirectUri").textContent).then(() => { $("copyUri").textContent = "已複製"; });
+
+// ---------------- 2. 開始配對
+$("ytUrl").addEventListener("input", () => { $("mixHint").style.display = /[?&]list=RD/.test($("ytUrl").value) ? "" : "none"; });
+$("startBtn").onclick = async () => {
+  setMsg($("jobMsg"), "");
+  const btn = $("startBtn"); btn.disabled = true;
+  try {
+    const { id } = await api("/api/jobs", { url: $("ytUrl").value.trim(), limit: $("limit").value || null });
+    rows = []; $("rows").innerHTML = ""; job = { id };
+    $("progress").classList.remove("hidden"); $("resultsCard").classList.remove("hidden");
+    $("publishCard").classList.add("hidden"); setMsg($("publishMsg"), "");
+    poll();
+  } catch (e) { setMsg($("jobMsg"), e.message, "error"); btn.disabled = false; }
+};
+async function poll() {
+  clearTimeout(pollTimer);
+  try {
+    const j = await api(`/api/jobs/${job.id}?since=${rows.length}`);
+    for (const r of j.rows) addRow(r);
+    const pct = j.total ? Math.round(100 * j.done / j.total) : 3;
+    $("barFill").style.width = pct + "%";
+    $("progressText").textContent = j.total ? `${j.stage}（${j.done} / ${j.total}）` : j.stage;
+    $("resultTitle").textContent = j.title ? `《${j.title}》` : "";
+    if (j.title && !$("plName").value) $("plName").value = j.title;
+    job.url = j.url;
+    if (j.status === "running") { pollTimer = setTimeout(poll, 800); return; }
+    $("startBtn").disabled = false;
+    if (j.status === "error") { setMsg($("jobMsg"), j.error, "error"); return; }
+    $("publishCard").classList.remove("hidden");
+    if (status.logged_in) loadPlaylists();
+  } catch (e) { setMsg($("jobMsg"), e.message, "error"); $("startBtn").disabled = false; }
+}
+
+// ---------------- 3. 結果列表
+function grade(score) { return score >= 0.85 ? "ok" : score >= 0.65 ? "warn" : "bad"; }
+function optLabel(c) { return `${c.artists} - ${c.name}${c.album ? "（" + c.album + "）" : ""}　${Math.round(c.score * 100)}%`; }
+function rowState(r) {
+  if (!r.selected) return "bad";
+  const c = r.candidates.find((x) => x.uri === r.selected);
+  return r.manual ? "ok" : grade(c ? c.score : 0);
+}
+function addRow(r) {
+  r.checked = !!r.selected;
+  rows.push(r);
+  const i = rows.length;
+  const tr = el("tr");
+  r.tr = tr;
+  const chk = el("input", { type: "checkbox", checked: r.checked, onchange: () => { r.checked = chk.checked; paint(r); counts(); } });
+  r.chk = chk;
+  const img = el("img", { alt: "" });
+  const sel = el("select", { onchange: () => { r.selected = sel.value || null; r.manual = true; r.checked = !!r.selected; chk.checked = r.checked; paint(r); counts(); } });
+  r.sel = sel; r.img = img;
+  const badge = el("span", { class: "pill" });
+  r.badge = badge;
+  const q = el("input", { type: "text", value: r.yt_title.replace(/\(.*?\)|\[.*?\]|【.*?】/g, " ").replace(/\s+/g, " ").trim() });
+  const res = el("div", { class: "results hidden" });
+  const doSearch = async () => {
+    res.classList.remove("hidden"); res.textContent = "搜尋中…";
+    try {
+      const { results } = await api("/api/search", { q: q.value });
+      res.innerHTML = "";
+      if (!results.length) res.textContent = "沒有結果";
+      for (const c of results) res.append(el("div", { textContent: `${c.artists} - ${c.name}（${c.album}）`, onclick: () => {
+        c.score = 1; if (!r.candidates.find((x) => x.uri === c.uri)) r.candidates.unshift(c);
+        r.selected = c.uri; r.manual = true; r.checked = true; chk.checked = true;
+        fillSelect(r); paint(r); counts(); search.classList.remove("open");
+      } }));
+    } catch (e) { res.textContent = e.message; }
+  };
+  q.addEventListener("keydown", (e) => { if (e.key === "Enter") doSearch(); });
+  const search = el("div", { class: "search" }, el("div", { class: "row" }, el("div", { class: "grow" }, q), el("button", { type: "button", textContent: "搜尋", onclick: doSearch })), res);
+  tr.append(
+    el("td", { class: "chk" }, chk),
+    el("td", { class: "num", textContent: i }),
+    el("td", { class: "yt" },
+      el("div", {}, r.yt_url ? el("a", { href: r.yt_url, target: "_blank", rel: "noopener", textContent: r.yt_title }) : r.yt_title),
+      r.yt_channel ? el("div", { class: "ch", textContent: r.yt_channel }) : null,
+      el("div", { style: "margin-top:4px" }, badge)),
+    el("td", { class: "match" },
+      el("div", { class: "pick" }, img, sel),
+      el("button", { class: "link", type: "button", textContent: "手動搜尋", style: "margin-top:6px;font-size:13px", onclick: () => { search.classList.toggle("open"); q.focus(); } }),
+      search),
+  );
+  fillSelect(r); paint(r);
+  $("rows").append(tr); counts(); applyFilter();
+}
+function fillSelect(r) {
+  r.sel.innerHTML = "";
+  r.sel.append(el("option", { value: "", textContent: r.candidates.length ? "（不加入）" : "找不到，請手動搜尋" }));
+  for (const c of r.candidates) r.sel.append(el("option", { value: c.uri, textContent: optLabel(c) }));
+  r.sel.value = r.selected || "";
+}
+function paint(r) {
+  const c = r.candidates.find((x) => x.uri === r.selected);
+  r.img.src = c && c.image ? c.image : "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
+  const st = rowState(r);
+  r.state = st;
+  r.badge.className = "pill " + st;
+  r.badge.textContent = r.manual && r.selected ? "已手動選擇" : { ok: "高信心", warn: "需確認", bad: "找不到" }[st];
+  r.tr.classList.toggle("off", !r.checked || !r.selected);
+}
+function counts() {
+  const n = { all: rows.length, warn: rows.filter((r) => r.state === "warn").length, bad: rows.filter((r) => r.state === "bad").length };
+  for (const b of $("filters").children) b.querySelector("span").textContent = n[b.dataset.f];
+  const chosen = rows.filter((r) => r.checked && r.selected).length;
+  $("selCount").textContent = `將寫入 ${chosen} 首`;
+  $("publishBtn").textContent = `寫入 Spotify（${chosen} 首）`;
+}
+function applyFilter() { for (const r of rows) r.tr.classList.toggle("hidden", filter !== "all" && r.state !== filter); }
+for (const b of $("filters").children) b.onclick = () => {
+  filter = b.dataset.f; for (const x of $("filters").children) x.classList.toggle("on", x === b); applyFilter();
+};
+
+// ---------------- 4. 發佈
+for (const r of document.querySelectorAll("input[name=mode]")) r.onchange = () => {
+  const upd = document.querySelector("input[name=mode]:checked").value === "update";
+  $("createBox").classList.toggle("hidden", upd); $("updateBox").classList.toggle("hidden", !upd);
+  if (upd) loadPlaylists();
+};
+async function loadPlaylists() {
+  if (playlistsLoaded || !status.logged_in) return;
+  try {
+    const { playlists } = await api("/api/playlists");
+    $("plSelect").innerHTML = "";
+    $("plSelect").append(el("option", { value: "", textContent: playlists.length ? "請選擇…" : "（沒有你建立的清單）" }));
+    for (const p of playlists) $("plSelect").append(el("option", { value: p.id, textContent: p.name }));
+    playlistsLoaded = true;
+  } catch (e) { $("plSelect").innerHTML = ""; $("plSelect").append(el("option", { value: "", textContent: "讀不到清單，請改貼網址" })); }
+}
+$("publishBtn").onclick = async () => {
+  const mode = document.querySelector("input[name=mode]:checked").value;
+  const uris = rows.filter((r) => r.checked && r.selected).map((r) => r.selected);
+  const body = { mode, uris, name: $("plName").value, public: $("plPublic").checked,
+    description: `由 YouTube 播放清單轉換：${job && job.url ? job.url : ""}`,
+    playlist: $("plUrl").value.trim() || $("plSelect").value };
+  if (mode === "update" && !body.playlist) { setMsg($("publishMsg"), "請選擇或貼上要更新的清單。", "error"); return; }
+  if (mode === "update" && !confirm("會把這份清單原本的歌全部換成目前勾選的歌，確定嗎？")) return;
+  const btn = $("publishBtn"); btn.disabled = true; setMsg($("publishMsg"), "寫入中…");
+  try {
+    const out = await api("/api/publish", body);
+    $("publishMsg").className = "msg good"; $("publishMsg").innerHTML = "";
+    $("publishMsg").append(`完成！已寫入 ${out.count} 首：`, el("a", { class: "out", href: out.url, target: "_blank", rel: "noopener", textContent: out.url }));
+    playlistsLoaded = false;
+  } catch (e) { setMsg($("publishMsg"), e.message, "error"); }
+  btn.disabled = false;
+};
+
+refreshStatus().catch((e) => setMsg($("keyMsg"), "連不到本地伺服器：" + e.message, "error"));
+</script>
+</body>
+</html>
