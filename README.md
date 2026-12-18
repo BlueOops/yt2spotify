@@ -65,3 +65,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 - YouTube 的 Mix 每次讀取的內容可能不一樣。
 - 翻唱、現場版、remix、Spotify 上沒有的歌，會配對失敗或配到原版，請在步驟 3 確認。
 - yt-dlp 已停止支援 Python 3.9。如果 YouTube 讀不到，請改用 Python 3.10 以上重建 `.venv`，並更新 yt-dlp（`.venv/bin/pip install -U yt-dlp`）。
+
+## 授權
+
+[MIT](LICENSE)
